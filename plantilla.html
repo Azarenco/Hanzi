@@ -191,8 +191,9 @@ textarea.search { resize: vertical; font-family: ui-monospace, Menlo, monospace;
       <span class="label">Lecciones</span>
       <div class="chips" id="lessonChips"></div>
       <p class="note">Cuando estudies una lección nueva, pásale las fotos a Claude y aparecerá aquí.</p>
-      <span class="label">Hasta nivel HSK</span>
+      <span class="label">Solo estos niveles HSK</span>
       <div class="chips" id="lesLvChips"></div>
+      <p class="note">Marca uno o varios. Si no marcas ninguno, entran todos.</p>
     </div>
 
     <div class="group" id="levelOpts">
@@ -355,7 +356,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 const dayNow = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
 
-const DEFAULT_SETTINGS = Object.freeze({ mode: "lesson", lessons: ["L1"], level: 1, cumul: true, onlyOff: false, cats: CATS.map(c => c.key), tipos: TIPOS.map(t => t.key), lesMaxLv: 0, levLessons: [], dir: "es", newPer: 10 });
+const DEFAULT_SETTINGS = Object.freeze({ mode: "lesson", lessons: ["L1"], level: 1, cumul: true, onlyOff: false, cats: CATS.map(c => c.key), tipos: TIPOS.map(t => t.key), lesLvs: [], levLessons: [], dir: "es", newPer: 10 });
 let state = { cards: {}, updated: 0, settings: { ...DEFAULT_SETTINGS } };
 try {
   const s = JSON.parse(localStorage.getItem(LS_KEY) || "null");
@@ -426,13 +427,13 @@ function basePool() {
 }
 function modePool() {
   const s = S();
-  if (s.mode === "lesson") return all().filter(c => c[6] && s.lessons.includes(c[6]) && (!s.lesMaxLv || (c[5] >= 1 && c[5] <= s.lesMaxLv)));
+  if (s.mode === "lesson") return all().filter(c => c[6] && s.lessons.includes(c[6]) && (!s.lesLvs.length || s.lesLvs.includes(c[5])));
   if (s.mode === "level") return all().filter(c => (!s.levLessons.length || (c[6] && s.levLessons.includes(c[6]))) && (!s.onlyOff || c[7] === 1) && (s.level === 0 ? c[5] === 0 : (s.cumul ? c[5] >= 1 && c[5] <= s.level : c[5] === s.level)));
   return all().filter(c => s.cats.includes(c[1]));
 }
 function scopeText() {
   const s = S();
-  if (s.mode === "lesson") return (s.lessons.length ? s.lessons.map(l => LESSONS[l] || l).join(", ") : "Ninguna lección elegida") + (s.lesMaxLv ? ` · hasta ${lvLabel(s.lesMaxLv)}` : "");
+  if (s.mode === "lesson") return (s.lessons.length ? s.lessons.map(l => LESSONS[l] || l).join(", ") : "Ninguna lección elegida") + (s.lesLvs.length ? " · " + [...s.lesLvs].sort((a, b) => (a || 9) - (b || 9)).map(lvLabel).join(", ") : "");
   if (s.mode === "level") return (s.level === 0 ? "Fuera del HSK" : (s.cumul && s.level > 1 ? `Todo hasta ${lvLabel(s.level)}` : lvLabel(s.level))) + (s.onlyOff ? " · solo lista oficial" : "") + (s.levLessons.length ? " · " + s.levLessons.map(l => (LESSONS[l] || l).replace("Lección ", "L")).join(", ") : "");
   return "A capón: todo tu vocabulario";
 }
@@ -473,7 +474,13 @@ function renderHome() {
   }));
 
   const mc = $("lesLvChips"); mc.textContent = "";
-  for (const l of [0, 1, 2, 3, 4, 5, 6, 7]) mc.appendChild(chip("lesmax-" + l, l ? lvLabel(l) : "Todos", null, s.lesMaxLv === l, () => { s.lesMaxLv = l; save(); renderHome(); }));
+  for (const l of LEVELS) {
+    const n = all().filter(c => c[6] && s.lessons.includes(c[6]) && c[5] === l).length;
+    if (!n && !s.lesLvs.includes(l)) continue;
+    mc.appendChild(chip("leslv-" + l, lvLabel(l), n, s.lesLvs.includes(l), () => {
+      s.lesLvs = s.lesLvs.includes(l) ? s.lesLvs.filter(x => x !== l) : [...s.lesLvs, l]; save(); renderHome();
+    }));
+  }
   const ll = $("levLesChips"); ll.textContent = "";
   for (const l of lessonKeys) ll.appendChild(chip("levles-" + l, (LESSONS[l] || l).replace("Lección ", "L"), null, s.levLessons.includes(l), () => {
     s.levLessons = s.levLessons.includes(l) ? s.levLessons.filter(x => x !== l) : [...s.levLessons, l]; save(); renderHome();
